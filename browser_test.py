@@ -1,7 +1,10 @@
 """Optional UI checks with Playwright and system Chromium."""
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from threading import Thread
-from shutil import which
+from shutil import which, copyfile
+from tempfile import TemporaryDirectory
+from functools import partial
+from pathlib import Path
 from playwright.sync_api import sync_playwright
 
 
@@ -10,7 +13,13 @@ class Quiet(SimpleHTTPRequestHandler):
         pass
 
 
-with ThreadingHTTPServer(('127.0.0.1', 0), Quiet) as server, sync_playwright() as pw:
+with TemporaryDirectory() as root, ThreadingHTTPServer(
+    ('127.0.0.1', 0), partial(Quiet, directory=root)
+) as server, sync_playwright() as pw:
+    site = Path(root) / 'games' / 'lantern-route'
+    site.mkdir(parents=True)
+    for asset in ('index.html', 'style.css', 'engine.js', 'app.js'):
+        copyfile(asset, site / asset)
     Thread(target=server.serve_forever, daemon=True).start()
     browser = pw.chromium.launch(executable_path=which('chromium'))
     print('Chromium', browser.version)
@@ -20,7 +29,8 @@ with ThreadingHTTPServer(('127.0.0.1', 0), Quiet) as server, sync_playwright() a
         page.set_default_timeout(3000)
         errors = []
         page.on('pageerror', lambda err: errors.append(err))
-        page.goto(f'http://127.0.0.1:{server.server_port}/')
+        page.goto(f'http://127.0.0.1:{server.server_port}/games/lantern-route/')
+        page.evaluate("localStorage.setItem('other-game', 'untouched')")
         el = page.locator
         assert el('nav button').nth(1).is_disabled()
         el('#sea button').nth(3).focus()
@@ -52,6 +62,8 @@ with ThreadingHTTPServer(('127.0.0.1', 0), Quiet) as server, sync_playwright() a
         el('#reset').click()
         page.reload()
         assert el('nav button').nth(1).is_disabled()
+        assert page.evaluate("Object.keys(localStorage)") == ['other-game']
+        assert page.evaluate("localStorage.getItem('other-game')") == 'untouched'
         assert not errors, errors
         print(width, 'passed', flush=True)
         page.context.close()
