@@ -38,3 +38,27 @@ charts.forEach((_,i)=>{
   while(!fresh.trace().won){assert(++steps<75);assert(fresh.turn(fresh.hint()))}
   console.log(g.name,steps)
 })
+
+// Undo every turn, including the winning one, across all six charts.
+charts.forEach((_,i)=>{
+  const g=chart(i),states=[]
+  assert.equal(g.undo(),false)
+  while(!g.trace().won){
+    const j=g.hint()
+    assert(!g.turn(g.start))
+    assert.equal(g.moves,states.length)
+    states.push(g.cells.slice())
+    assert(g.turn(j))
+    assert.equal(g.moves,states.length)
+  }
+  assert(!g.turn(g.start))
+  while(states.length){
+    assert(g.undo())
+    assert.deepEqual(g.cells,states.pop())
+    assert.equal(g.moves,states.length)
+    assert(!g.trace().won)
+  }
+  assert.equal(g.undo(),false)
+  assert(g.turn(g.hint()))
+  assert.equal(chart(i).moves,0)
+})
