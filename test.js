@@ -1,0 +1,40 @@
+const assert=require('node:assert/strict')
+const {chart,progress,charts}=require('./engine')
+for(const bad of [null,undefined,'7','03','-1',3,'NaN','1.1','',{},' 5'])assert.equal(progress(bad),0)
+for(let i=0;i<=6;i++)assert.equal(progress(String(i)),i)
+for(const bad of [-1,6,3.5,'1'])assert.throws(()=>chart(bad))
+// Search simple paths by tile shape alone, without the witness route.
+function solve({cells,start,end,stars,n}){
+  const path=new Map()
+  function visit(i,inlet){
+    if(i===end)return cells[i]===inlet&&stars.every(s=>path.has(s))
+    if(path.has(i)||!cells[i])return false
+    for(const [d,j] of [i-n,i+1,i+n,i-1].entries()){
+      if(j<0||j>=cells.length||(d%2&&Math.floor(j/n)!==Math.floor(i/n)))continue
+      const out=1<<d
+      if(i===start?out!==cells[i]:out===inlet||([5,10].includes(cells[i])!==[5,10].includes(out|inlet)))continue
+      path.set(i,inlet|out)
+      if(visit(j,1<<((d+2)%4)))return true
+      path.delete(i)
+    }
+    return false
+  }
+  assert(visit(start,0))
+  return path
+}
+charts.forEach((_,i)=>{
+  const g=chart(i),original=g.cells.slice()
+  assert(!g.trace().won)
+  for(const j of [g.start,g.end,-1,NaN,'0',1.5,100,null])assert(!g.turn(j))
+  assert.deepEqual(g.cells,original)
+  for(const [j,m] of solve(g)){
+    for(let k=0;k<3&&g.cells[j]!==m;k++)g.turn(j)
+  }
+  assert(g.trace().won)
+  assert(!g.turn(g.cells.findIndex((_,j)=>!g.fixed(j))))
+  const fresh=chart(i)
+  assert.deepEqual(fresh.cells,original)
+  let steps=0
+  while(!fresh.trace().won){assert(++steps<75);assert(fresh.turn(fresh.hint()))}
+  console.log(g.name,steps)
+})

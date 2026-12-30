@@ -1,0 +1,59 @@
+"""Optional UI checks with Playwright and system Chromium."""
+from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+from threading import Thread
+from shutil import which
+from playwright.sync_api import sync_playwright
+
+
+class Quiet(SimpleHTTPRequestHandler):
+    def log_message(self, *args):
+        pass
+
+
+with ThreadingHTTPServer(('127.0.0.1', 0), Quiet) as server, sync_playwright() as pw:
+    Thread(target=server.serve_forever, daemon=True).start()
+    browser = pw.chromium.launch(executable_path=which('chromium'))
+    print('Chromium', browser.version)
+    for width in (320, 390, 1440):
+        page = browser.new_page(viewport={'width': width, 'height': 800},
+                                has_touch=True, reduced_motion='reduce')
+        page.set_default_timeout(3000)
+        errors = []
+        page.on('pageerror', lambda err: errors.append(err))
+        page.goto(f'http://127.0.0.1:{server.server_port}/')
+        el = page.locator
+        assert el('nav button').nth(1).is_disabled()
+        el('#sea button').nth(3).focus()
+        page.keyboard.press('ArrowRight')
+        assert el(':focus').get_attribute('aria-label').startswith('2 行 2 列')
+        page.keyboard.press('Space')
+        el('#next').click()
+        page.reload()
+        assert '月牙湾' in el('h2').inner_text()
+        el('#hint').tap()
+        el('.mark').tap()
+        assert '1 步' in el('#stats').inner_text()
+        el('#again').tap()
+        assert '0 步' in el('#stats').inner_text()
+        for level in range(2, 7):
+            assert page.evaluate('document.documentElement.scrollWidth') <= width
+            assert el('#sea button').first.bounding_box()['width'] >= 44
+            for _ in range(75):
+                if el('#next').is_enabled():
+                    break
+                el('#hint').click()
+                el('.mark').click()
+            assert el('#score').inner_text() == f'已通航 {level} / 6'
+            el('#next').click()
+        page.once('dialog', lambda d: d.dismiss())
+        el('#reset').click()
+        assert '6 / 6' in el('#score').inner_text()
+        page.once('dialog', lambda d: d.accept())
+        el('#reset').click()
+        page.reload()
+        assert el('nav button').nth(1).is_disabled()
+        assert not errors, errors
+        print(width, 'passed', flush=True)
+        page.context.close()
+    browser.close()
+    server.shutdown()
