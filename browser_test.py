@@ -37,9 +37,25 @@ with TemporaryDirectory() as root, ThreadingHTTPServer(
         page.keyboard.press('ArrowRight')
         assert el(':focus').get_attribute('aria-label').startswith('2 行 2 列')
         page.keyboard.press('Space')
+        el('#undo').focus()
+        page.keyboard.press('Enter')
+        assert el('#next').is_disabled() and el('#undo').is_disabled()
+        assert el('nav button').nth(1).is_enabled()
+        assert '0 步' in el('#stats').inner_text()
+        el('#sea button').nth(4).tap()
         el('#next').click()
+        assert el('#undo').is_disabled()
         page.reload()
         assert '月牙湾' in el('h2').inner_text()
+        before = el('#sea').inner_html()
+        el('#hint').tap()
+        assert el('#undo').is_disabled()
+        el('.mark').tap()
+        el('#hint').tap()
+        assert '1 步' in el('#stats').inner_text()
+        el('#undo').tap()
+        assert el('#sea').inner_html() == before
+        assert el('#undo').is_disabled()
         el('#hint').tap()
         el('.mark').tap()
         assert '1 步' in el('#stats').inner_text()
@@ -48,6 +64,12 @@ with TemporaryDirectory() as root, ThreadingHTTPServer(
         for level in range(2, 7):
             assert page.evaluate('document.documentElement.scrollWidth') <= width
             assert el('#sea button').first.bounding_box()['width'] >= 44
+            assert el('#undo').is_disabled()
+            assert el('#undo').bounding_box()['height'] >= 44
+            el('#hint').tap()
+            el('.mark').tap()
+            el('#undo').tap()
+            assert '0 步' in el('#stats').inner_text()
             for _ in range(75):
                 if el('#next').is_enabled():
                     break
@@ -64,6 +86,15 @@ with TemporaryDirectory() as root, ThreadingHTTPServer(
         assert el('nav button').nth(1).is_disabled()
         assert page.evaluate("Object.keys(localStorage)") == ['other-game']
         assert page.evaluate("localStorage.getItem('other-game')") == 'untouched'
+        page.evaluate("localStorage.setItem('lantern-route.v1', '7')")
+        page.reload()
+        assert el('nav button').nth(1).is_disabled()
+        page.add_init_script("Object.defineProperty(window,'localStorage',{get(){throw Error('blocked')}})")
+        page.reload()
+        el('#sea button').nth(4).tap()
+        el('#undo').tap()
+        assert '存储不可用' in el('#save').inner_text()
+        assert el('#undo').is_disabled()
         assert not errors, errors
         print(width, 'passed', flush=True)
         page.context.close()
