@@ -62,3 +62,22 @@ charts.forEach((_,i)=>{
   assert(g.turn(g.hint()))
   assert.equal(chart(i).moves,0)
 })
+
+const {readBest,personalBest}=require('./engine')
+for(const raw of [null,undefined,'0','01','-1','1.5',' 2','NaN','1e3','9007199254740992',4]){
+  assert.equal(readBest(raw),null)
+}
+assert.equal(readBest('21'),21)
+charts.forEach((_,i)=>{
+  const g=chart(i)
+  assert.equal(personalBest(null,g),null)
+  while(!g.trace().won)assert(g.turn(g.hint()))
+  const first=personalBest(null,g)
+  assert.equal(first,g.moves)
+  assert.equal(personalBest(first+2,g),first)
+  assert.equal(personalBest(first,g),first)
+  if(first>1)assert.equal(personalBest(first-1,g),first-1)
+  g.undo()
+  assert.equal(personalBest(first,g),first)
+  assert.equal(personalBest(first,chart(i)),first)
+})
