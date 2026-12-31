@@ -36,9 +36,12 @@ with TemporaryDirectory() as root, ThreadingHTTPServer(
         el('#sea button').nth(3).focus()
         page.keyboard.press('ArrowRight')
         assert el(':focus').get_attribute('aria-label').startswith('2 行 2 列')
+        assert el('#best').inner_text() == '本关最佳 —'
         page.keyboard.press('Space')
+        assert el('#best').inner_text() == '本关最佳 1 步'
         el('#undo').focus()
         page.keyboard.press('Enter')
+        assert el('#best').inner_text() == '本关最佳 1 步'
         assert el('#next').is_disabled() and el('#undo').is_disabled()
         assert el('nav button').nth(1).is_enabled()
         assert '0 步' in el('#stats').inner_text()
@@ -76,16 +79,43 @@ with TemporaryDirectory() as root, ThreadingHTTPServer(
                 el('#hint').click()
                 el('.mark').click()
             assert el('#score').inner_text() == f'已通航 {level} / 6'
+            assert el('#best').inner_text() == '本关最佳 ' + el('#stats').inner_text().split('　')[-1]
             el('#next').click()
+        page.reload()
+        assert el('#best').inner_text() == '本关最佳 21 步'
         page.once('dialog', lambda d: d.dismiss())
         el('#reset').click()
         assert '6 / 6' in el('#score').inner_text()
+        assert el('#best').inner_text() == '本关最佳 21 步'
         page.once('dialog', lambda d: d.accept())
         el('#reset').click()
         page.reload()
         assert el('nav button').nth(1).is_disabled()
         assert page.evaluate("Object.keys(localStorage)") == ['other-game']
         assert page.evaluate("localStorage.getItem('other-game')") == 'untouched'
+        page.evaluate("localStorage.setItem('lantern-route.v1', '2')")
+        page.reload()
+        assert '双星礁' in el('h2').inner_text()
+        el('nav button').nth(1).click()
+        assert el('#best').inner_text() == '本关最佳 —'
+        for extra, expected in [(2, 6), (0, 4), (2, 4)]:
+            el('#again').click()
+            for _ in range(extra):
+                el('#sea button').nth(2).click()
+            for _ in range(4):
+                el('#hint').click()
+                el('.mark').click()
+            assert el('#next').is_enabled()
+            assert el('#best').inner_text() == f'本关最佳 {expected} 步'
+            el('#undo').click()
+            assert el('#best').inner_text() == f'本关最佳 {expected} 步'
+        page.reload()
+        el('nav button').nth(1).click()
+        assert el('#best').inner_text() == '本关最佳 4 步'
+        page.evaluate("localStorage.setItem('lantern-route.v1.best.2','0')")
+        page.reload()
+        el('nav button').nth(1).click()
+        assert el('#best').inner_text() == '本关最佳 —'
         page.evaluate("localStorage.setItem('lantern-route.v1', '7')")
         page.reload()
         assert el('nav button').nth(1).is_disabled()
@@ -93,6 +123,7 @@ with TemporaryDirectory() as root, ThreadingHTTPServer(
         page.reload()
         el('#sea button').nth(4).tap()
         el('#undo').tap()
+        assert el('#best').inner_text() == '本关最佳 1 步'
         assert '存储不可用' in el('#save').inner_text()
         assert el('#undo').is_disabled()
         assert not errors, errors
